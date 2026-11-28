@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * TaptapPing APK v1.0.0 — standalone IP/domain checker.
+ * TaptapPing APK v1.0.1 — standalone IP/domain checker.
  *
  * Checks each list entry as a proxy address using the TaptapNG
  * in-app engine (probe dial, no primer, no Magisk, no core).
@@ -109,6 +109,10 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnAccount).setOnClickListener { showAccountDialog() }
         findViewById<Button>(R.id.btnImport).setOnClickListener { showImportDialog() }
+        // v1.0.1: the same actions in the fixed bottom row, so Import
+        // link is always reachable without scrolling.
+        findViewById<Button>(R.id.btnAccountBottom).setOnClickListener { showAccountDialog() }
+        findViewById<Button>(R.id.btnImportBottom).setOnClickListener { showImportDialog() }
         findViewById<Button>(R.id.btnEditList).setOnClickListener { showEditListDialog() }
         findViewById<Button>(R.id.btnLoadDefault).setOnClickListener {
             confirmLoad("Muat daftar bawaan 249 IP Cloudflare? Daftar sekarang diganti.") {
