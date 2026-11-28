@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v1.0.5: layout only — three elements removed at the user's
+<!-- v1.0.6: bottom buttons equal height — both fixed 48dp, single
+     line; SALIN label shortened to "Salin (ms)" so it no longer
+     wraps to two lines and sticks out below MULAI CEK.
+     v1.0.5: layout only — three elements removed at the user's
      request (screenshots 2026-11-28 10:20/10:21): the play FAB on
      the AKUN tab, the compact active-account header card on the
      CEK tab, and the "SALIN IP JALAN (YAML)" button. Everything
@@ -282,16 +285,20 @@
             <Button
                 android:id="@+id/btnStart"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="48dp"
                 android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="Mulai cek" />
 
             <Button
                 android:id="@+id/btnCopyOk"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="48dp"
                 android:layout_weight="1"
-                android:text="Salin yang jalan (ms)" />
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Salin (ms)" />
         </LinearLayout>
     </LinearLayout>
 
