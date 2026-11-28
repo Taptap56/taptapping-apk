@@ -1,0 +1,110 @@
+name: Build TaptapPing APK (release)
+
+# Release build of TaptapPing APK — a standalone Android app that
+# checks IPs/domains as proxy addresses using TaptapNG's in-app
+# engine (Kotlin, no bundled xray-core, no mihomo core), so there
+# is no native core build step. Release is R8-minified and signed
+# with the STABLE release keystore (GitHub secrets
+# KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD;
+# keystore file at ~/workspace/build/taptapping-release.keystore,
+# password ONLY in the secrets — never commit it).
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: '0'
+
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v4
+      with:
+        log-accepted-android-sdk-licenses: false
+        cmdline-tools-version: '14742923'
+        packages: 'platforms;android-37.0 build-tools;37.0.0 platform-tools'
+
+    - name: Setup Java
+      uses: actions/setup-java@v6.1.0
+      with:
+        distribution: 'temurin'
+        java-version: '21'
+
+    - name: Run unit tests (IP list parse + check modes + result format)
+      run: |
+        cd ${{ github.workspace }}
+        echo "sdk.dir=${ANDROID_HOME}" > local.properties
+        chmod 755 gradlew
+        ./gradlew :app:testDebugUnitTest
+
+    - name: Decode release keystore (stable signing)
+      env:
+        KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      run: |
+        if [ -z "$KEYSTORE_BASE64" ]; then
+          echo "ERROR: KEYSTORE_BASE64 secret is missing — without it the APK would be debug-signed" >&2
+          exit 1
+        fi
+        echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/taptapping-release.keystore"
+        ls -la "$RUNNER_TEMP/taptapping-release.keystore"
+
+    - name: Build APK (release, R8)
+      env:
+        TAPTAPPING_KEYSTORE_PATH: ${{ runner.temp }}/taptapping-release.keystore
+        TAPTAPPING_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        TAPTAPPING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        TAPTAPPING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      run: |
+        cd ${{ github.workspace }}
+        ./gradlew :app:assembleRelease
+
+    - name: Verify APK contents
+      run: |
+        APK=$(ls ${{ github.workspace }}/app/build/outputs/apk/release/*.apk | head -1)
+        echo "APK=$APK"
+        ls -la "$APK"
+        AAPT=$ANDROID_HOME/build-tools/37.0.0/aapt2
+        "$AAPT" dump badging "$APK" | head -5
+        unzip -l "$APK" | grep -E "classes.*\\.dex|lib/|assets/|res/" | head -20
+        # There must be NO bundled core: no libgojni.so, no mihomo binary.
+        if unzip -l "$APK" | grep -qiE "libgojni|mihomo"; then
+          echo "ERROR: bundled core found — the engine must be in-app only" >&2
+          exit 1
+        fi
+        # There must be NO Compose in the dex (Views-only UI).
+        TMPDEX=$(mktemp -d)
+        unzip -q -o "$APK" 'classes*.dex' -d "$TMPDEX"
+        if strings "$TMPDEX"/classes*.dex | grep -qi "androidx/compose"; then
+          echo "ERROR: androidx.compose found in dex — UI must be Views-only" >&2
+          exit 1
+        fi
+        echo "APK size (bytes): $(stat -c%s "$APK")"
+        echo "APK SHA256: $(sha256sum "$APK" | cut -d' ' -f1)"
+        APKSIGNER=$ANDROID_HOME/build-tools/37.0.0/apksigner
+        echo "APK signing certificates:"
+        "$APKSIGNER" verify --print-certs "$APK"
+
+    - name: Upload APK
+      uses: actions/upload-artifact@v7
+      if: ${{ success() }}
+      with:
+        name: taptapping-v1.0.0-release
+        path: ${{ github.workspace }}/app/build/outputs/apk/release/*.apk
+
+    - name: Upload R8 mapping (diagnose obfuscated names)
+      uses: actions/upload-artifact@v7
+      if: ${{ success() }}
+      with:
+        name: taptapping-v1.0.0-mapping
+        path: ${{ github.workspace }}/app/build/outputs/mapping/release/mapping.txt
