@@ -456,7 +456,10 @@ class MainActivity : AppCompatActivity() {
 
         fun update(result: CheckResult) {
             val idx = items.indexOfFirst { it.entry == result.entry }
-            if (idx >= 0) notifyItemChanged(idx)
+            if (idx >= 0) {
+                items = items.toMutableList().also { it[idx] = result }
+                notifyItemChanged(idx)
+            }
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
