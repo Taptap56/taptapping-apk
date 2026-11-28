@@ -39,9 +39,10 @@ import java.io.File
  * Results are copyable: whole working list, bare entries, or one
  * tap per item.
  *
- * v1.0.3 UI: two tabs at the top — AKUN (account list, front
- * screen, TaptapNG Config style) and CEK (the check UI). The
- * check engine is unchanged from v1.0.2.
+ * v1.0.4 UI: layout/theme only — fitsSystemWindows on the root
+ * (tab row + FAB no longer slide under the system bars) and text
+ * tabs with an underline indicator (TaptapNG Config style).
+ * Engine unchanged from v1.0.2.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -63,8 +64,10 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var layoutAkun: View
     private lateinit var layoutCek: View
-    private lateinit var btnTabAkun: Button
-    private lateinit var btnTabCek: Button
+    private lateinit var btnTabAkun: TextView
+    private lateinit var btnTabCek: TextView
+    private lateinit var indTabAkun: View
+    private lateinit var indTabCek: View
     private lateinit var tvEmptyAccounts: TextView
     private lateinit var tvCekAccount: TextView
     private lateinit var tvCekAccountSub: TextView
@@ -104,6 +107,8 @@ class MainActivity : AppCompatActivity() {
         layoutCek = findViewById(R.id.layoutCek)
         btnTabAkun = findViewById(R.id.btnTabAkun)
         btnTabCek = findViewById(R.id.btnTabCek)
+        indTabAkun = findViewById(R.id.indTabAkun)
+        indTabCek = findViewById(R.id.indTabCek)
         tvEmptyAccounts = findViewById(R.id.tvEmptyAccounts)
         tvCekAccount = findViewById(R.id.tvCekAccount)
         tvCekAccountSub = findViewById(R.id.tvCekAccountSub)
@@ -208,10 +213,16 @@ class MainActivity : AppCompatActivity() {
         tab = t
         layoutAkun.visibility = if (t == Tab.AKUN) View.VISIBLE else View.GONE
         layoutCek.visibility = if (t == Tab.CEK) View.VISIBLE else View.GONE
-        val sel = ColorStateList.valueOf(Color.parseColor("#0F766E"))
-        val unsel = ColorStateList.valueOf(Color.parseColor("#9E9E9E"))
-        btnTabAkun.backgroundTintList = if (t == Tab.AKUN) sel else unsel
-        btnTabCek.backgroundTintList = if (t == Tab.CEK) sel else unsel
+        // v1.0.4: text tabs — active tab white text + teal underline,
+        // inactive tab grey text + dark underline.
+        val selText = Color.WHITE
+        val unselText = Color.parseColor("#9E9E9E")
+        val selInd = Color.parseColor("#2EE6A8")
+        val unselInd = Color.parseColor("#3A3A3A")
+        btnTabAkun.setTextColor(if (t == Tab.AKUN) selText else unselText)
+        btnTabCek.setTextColor(if (t == Tab.CEK) selText else unselText)
+        indTabAkun.setBackgroundColor(if (t == Tab.AKUN) selInd else unselInd)
+        indTabCek.setBackgroundColor(if (t == Tab.CEK) selInd else unselInd)
     }
 
     // --- accounts (v1.0.3) ---

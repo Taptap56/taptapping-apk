@@ -1,36 +1,95 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v1.0.3: two tabs (AKUN / CEK) in one activity, Views only.
-     AKUN is the front screen (account list, TaptapNG Config style);
-     CEK holds the check UI that used to fill the whole screen.
-     The old account card and the v1.0.1 fixed bottom Import/Edit row
-     are gone — their functions live on the AKUN tab. -->
+<!-- v1.0.4: layout/theme only — engine unchanged.
+     v1.0.3 drew edge-to-edge (targetSdk 37 enforces it on Android
+     15+) with no inset handling: the AKUN/CEK tab row slid under
+     the status bar and the play FAB under the navigation bar.
+     The root now has fitsSystemWindows="true" so the system-bars
+     insets become its padding (content starts below the status bar
+     and ends above the nav bar); the 12dp base padding lives on an
+     inner wrapper so fitsSystemWindows does not discard it.
+     Tabs are now text tabs with an underline indicator (TaptapNG
+     Config style) instead of full-width Buttons; tap behavior is
+     the same (switch AKUN/CEK layouts). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
 
-    <!-- Tabs at the very top, styled like the mode buttons. -->
+    <!-- Inner content wrapper: keeps the 12dp base padding that
+         fitsSystemWindows on the root would otherwise replace. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+    <!-- Text tabs with an underline indicator under the active tab
+         (TaptapNG Config style). Same tap behavior as before. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="8dp"
-        android:orientation="horizontal">
+        android:orientation="vertical">
 
-        <Button
-            android:id="@+id/btnTabAkun"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="AKUN" />
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/btnTabCek"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="CEK" />
+            <TextView
+                android:id="@+id/btnTabAkun"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
+                android:text="AKUN"
+                android:textColor="@android:color/white"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnTabCek"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
+                android:text="CEK"
+                android:textColor="#9E9E9E"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:orientation="horizontal">
+
+            <View
+                android:id="@+id/indTabAkun"
+                android:layout_width="0dp"
+                android:layout_height="3dp"
+                android:layout_weight="1"
+                android:background="#2EE6A8" />
+
+            <View
+                android:id="@+id/indTabCek"
+                android:layout_width="0dp"
+                android:layout_height="3dp"
+                android:layout_weight="1"
+                android:background="#3A3A3A" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- ============ AKUN tab ============ -->
@@ -304,4 +363,5 @@
             android:textSize="12sp" />
     </LinearLayout>
 
-</LinearLayout>
+    </LinearLayout><!-- inner content wrapper (12dp padding) -->
+</LinearLayout><!-- root (fitsSystemWindows) -->

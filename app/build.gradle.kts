@@ -11,8 +11,8 @@ android {
         applicationId = "com.taptap.ping"
         minSdk = 24
         targetSdk = 37
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 5
+        versionName = "1.0.4"
     }
 
     // Release signing: a STABLE keystore stored as GitHub Actions
