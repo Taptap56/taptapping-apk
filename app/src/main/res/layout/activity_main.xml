@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v1.0.4: layout/theme only — engine unchanged.
+<!-- v1.0.5: layout only — three elements removed at the user's
+     request (screenshots 2026-11-28 10:20/10:21): the play FAB on
+     the AKUN tab, the compact active-account header card on the
+     CEK tab, and the "SALIN IP JALAN (YAML)" button. Everything
+     else (incl. the v1.0.4 inset fix and text tabs) unchanged.
+     v1.0.4: layout/theme only — engine unchanged.
      v1.0.3 drew edge-to-edge (targetSdk 37 enforces it on Android
      15+) with no inset handling: the AKUN/CEK tab row slid under
      the status bar and the play FAB under the navigation bar.
@@ -140,17 +145,6 @@
                 android:layout_height="0dp"
                 android:layout_weight="1" />
         </LinearLayout>
-
-        <com.google.android.material.floatingactionbutton.FloatingActionButton
-            android:id="@+id/fabPlay"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom|end"
-            android:layout_margin="16dp"
-            android:backgroundTint="#2EE6A8"
-            android:contentDescription="Cek akun terpilih"
-            android:src="@android:drawable/ic_media_play"
-            app:tint="@android:color/black" />
     </FrameLayout>
 
     <!-- ============ CEK tab ============ -->
@@ -172,40 +166,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
-
-                <!-- Compact active-account header; tap jumps to AKUN. -->
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cardCekAccount"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    app:cardBackgroundColor="@color/card_bg"
-                    app:cardElevation="2dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="12dp">
-
-                        <TextView
-                            android:id="@+id/tvCekAccount"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="Akun: belum diisi — Import link dulu"
-                            android:textColor="@android:color/white"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvCekAccountSub"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text=""
-                            android:textColor="@android:color/white"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -311,7 +271,8 @@
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
 
-        <!-- Fixed bottom action area of the CEK tab. -->
+        <!-- Fixed bottom action area of the CEK tab: one row with the
+             MULAI/STOP toggle + SALIN YANG JALAN. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -326,41 +287,12 @@
                 android:text="Mulai cek" />
 
             <Button
-                android:id="@+id/btnStop"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Stop"
-                android:enabled="false" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:orientation="horizontal">
-
-            <Button
                 android:id="@+id/btnCopyOk"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Salin yang jalan (ms)" />
-
-            <Button
-                android:id="@+id/btnCopyBare"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Salin IP jalan (yaml)" />
         </LinearLayout>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Kontrol: 104.17.3.81 harus jalan. Ketuk satu baris untuk salin IP/domain itu. Cek tanpa primer — hasil hijau berarti benar jalan."
-            android:textSize="12sp" />
     </LinearLayout>
 
     </LinearLayout><!-- inner content wrapper (12dp padding) -->

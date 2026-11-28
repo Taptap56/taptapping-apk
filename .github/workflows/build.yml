@@ -99,12 +99,12 @@ jobs:
       uses: actions/upload-artifact@v7
       if: ${{ success() }}
       with:
-        name: taptapping-v1.0.4-release
+        name: taptapping-v1.0.5-release
         path: ${{ github.workspace }}/app/build/outputs/apk/release/*.apk
 
     - name: Upload R8 mapping (diagnose obfuscated names)
       uses: actions/upload-artifact@v7
       if: ${{ success() }}
       with:
-        name: taptapping-v1.0.4-mapping
+        name: taptapping-v1.0.5-mapping
         path: ${{ github.workspace }}/app/build/outputs/mapping/release/mapping.txt

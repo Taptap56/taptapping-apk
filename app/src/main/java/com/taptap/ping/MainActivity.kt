@@ -22,11 +22,11 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.taptap.ping.engine.core.LinkParser
 import com.taptap.ping.engine.data.ConfigType
 import com.taptap.ping.engine.data.ProfileItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -50,6 +50,12 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var stores: Stores
     private lateinit var runner: CheckRunner
+    // v1.0.5: toggle state — true from MULAI CEK until the check
+    // finishes/stops (covers the bypass-gate wait, where
+    // runner.running is still false). gateJob is the pending gate
+    // coroutine, cancelled when the user taps STOP during the wait.
+    private var checkActive = false
+    private var gateJob: Job? = null
     private lateinit var adapter: ItemAdapter
     private lateinit var accountAdapter: AccountAdapter
 
@@ -69,14 +75,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var indTabAkun: View
     private lateinit var indTabCek: View
     private lateinit var tvEmptyAccounts: TextView
-    private lateinit var tvCekAccount: TextView
-    private lateinit var tvCekAccountSub: TextView
     private lateinit var tvListInfo: TextView
     private lateinit var tvProgress: TextView
     private lateinit var btnStart: Button
-    private lateinit var btnStop: Button
     private lateinit var btnCopyOk: Button
-    private lateinit var btnCopyBare: Button
     private lateinit var btnModeWs: Button
     private lateinit var btnModeOnering: Button
     private lateinit var btnModeSni: Button
@@ -110,14 +112,10 @@ class MainActivity : AppCompatActivity() {
         indTabAkun = findViewById(R.id.indTabAkun)
         indTabCek = findViewById(R.id.indTabCek)
         tvEmptyAccounts = findViewById(R.id.tvEmptyAccounts)
-        tvCekAccount = findViewById(R.id.tvCekAccount)
-        tvCekAccountSub = findViewById(R.id.tvCekAccountSub)
         tvListInfo = findViewById(R.id.tvListInfo)
         tvProgress = findViewById(R.id.tvProgress)
         btnStart = findViewById(R.id.btnStart)
-        btnStop = findViewById(R.id.btnStop)
         btnCopyOk = findViewById(R.id.btnCopyOk)
-        btnCopyBare = findViewById(R.id.btnCopyBare)
         btnModeWs = findViewById(R.id.btnModeWs)
         btnModeOnering = findViewById(R.id.btnModeOnering)
         btnModeSni = findViewById(R.id.btnModeSni)
@@ -163,11 +161,6 @@ class MainActivity : AppCompatActivity() {
         btnTabAkun.setOnClickListener { showTab(Tab.AKUN) }
         btnTabCek.setOnClickListener { showTab(Tab.CEK) }
         findViewById<Button>(R.id.btnAddAccount).setOnClickListener { showImportDialog() }
-        findViewById<FloatingActionButton>(R.id.fabPlay).setOnClickListener {
-            showTab(Tab.CEK)
-            startCheck()
-        }
-        findViewById<View>(R.id.cardCekAccount).setOnClickListener { showTab(Tab.AKUN) }
         findViewById<Button>(R.id.btnEditList).setOnClickListener { showEditListDialog() }
         findViewById<Button>(R.id.btnLoadDefault).setOnClickListener {
             confirmLoad("Muat daftar bawaan 249 IP Cloudflare? Daftar sekarang diganti.") {
@@ -189,16 +182,12 @@ class MainActivity : AppCompatActivity() {
         btnModeOnering.setOnClickListener { setMode(CheckMode.ONERING) }
         btnModeSni.setOnClickListener { setMode(CheckMode.SNI) }
 
-        btnStart.setOnClickListener { startCheck() }
-        btnStop.setOnClickListener { stopCheck() }
+        // v1.0.5: one toggle button — MULAI CEK when idle, STOP while running.
+        btnStart.setOnClickListener { if (checkActive) stopCheck() else startCheck() }
         btnCopyOk.setOnClickListener {
             val proto = protoLabel(template)
             val text = ResultFormat.proxyOkLines(runner.results, proto)
             if (text.isBlank()) toast("Belum ada yang jalan") else copyText(text, "Hasil jalan disalin")
-        }
-        btnCopyBare.setOnClickListener {
-            val text = ResultFormat.yamlWorkingEntries(runner.results)
-            if (text.isBlank()) toast("Belum ada yang jalan") else copyText(text, "IP jalan disalin (format ips.yaml)")
         }
 
         showTab(Tab.AKUN)
@@ -243,23 +232,6 @@ class MainActivity : AppCompatActivity() {
     private fun refreshAccounts() {
         accountAdapter.setItems(accounts, selectedGuid)
         tvEmptyAccounts.visibility = if (accounts.isEmpty()) View.VISIBLE else View.GONE
-        refreshCekHeader()
-    }
-
-    private fun refreshCekHeader() {
-        val hasCreds = when (template.configType) {
-            ConfigType.VMESS, ConfigType.VLESS -> template.uuid.isNotBlank()
-            ConfigType.TROJAN, ConfigType.SHADOWSOCKS -> template.password.isNotBlank()
-            else -> false
-        }
-        if (accounts.isEmpty() || !hasCreds) {
-            tvCekAccount.text = "Akun: belum diisi — Import link dulu"
-            tvCekAccountSub.text = "Ketuk untuk buka tab AKUN"
-        } else {
-            tvCekAccount.text = template.displayName()
-            val addr = template.address.ifBlank { template.sni.ifBlank { template.host } }
-            tvCekAccountSub.text = "$addr:${template.port} · ${template.typeDescription()}"
-        }
     }
 
     private fun confirmDeleteAccount(item: ProfileItem) {
@@ -325,6 +297,12 @@ class MainActivity : AppCompatActivity() {
 
     // --- check ---
 
+    /** Toggle label: "STOP" while a check is running, "MULAI CEK" when idle. */
+    private fun setStartRunning(running: Boolean) {
+        checkActive = running
+        btnStart.text = if (running) "STOP" else "MULAI CEK"
+    }
+
     private fun startCheck() {
         if (runner.running) return
         if (entries.isEmpty()) {
@@ -346,19 +324,18 @@ class MainActivity : AppCompatActivity() {
             toast(it)
             return
         }
-        btnStart.isEnabled = false
-        btnStop.isEnabled = true
+        setStartRunning(true)
         adapter.setItems(entries.map { CheckResult(it) })
         updateProgress()
         // Direct-dial gate (off the main thread — the cellular request
         // waits up to 8 s). If a VPN is active and no physical network
         // can be bound, do NOT start: the check would run through the
         // tunnel and every IP would look "working".
-        lifecycleScope.launch {
+        gateJob = lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) { NetworkBypass.install(this@MainActivity) }
             if (!ok) {
-                btnStart.isEnabled = true
-                btnStop.isEnabled = false
+                gateJob = null
+                setStartRunning(false)
                 toast("VPN aktif (TB/TC) dan bypass gagal — matikan TB/TC dulu, lalu cek lagi")
                 return@launch
             }
@@ -373,23 +350,24 @@ class MainActivity : AppCompatActivity() {
                 },
                 onFinished = {
                     NetworkBypass.uninstall()
-                    btnStart.isEnabled = true
-                    btnStop.isEnabled = false
+                    setStartRunning(false)
                     saveResultFiles()
                     updateProgress()
                     val okCount = runner.results.count { it.status == CheckStatus.OK }
                     toast("Selesai: $okCount/${entries.size} jalan")
                 },
             )
+            gateJob = null
         }
     }
 
     private fun stopCheck() {
+        gateJob?.cancel()
+        gateJob = null
         lifecycleScope.launch {
             runner.awaitStop()
             NetworkBypass.uninstall()
-            btnStart.isEnabled = true
-            btnStop.isEnabled = false
+            setStartRunning(false)
             saveResultFiles()
             updateProgress()
             toast("Cek dihentikan")
