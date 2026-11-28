@@ -14,6 +14,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -21,6 +22,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.taptap.ping.engine.core.LinkParser
 import com.taptap.ping.engine.data.ConfigType
 import com.taptap.ping.engine.data.ProfileItem
@@ -30,24 +32,42 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * TaptapPing APK v1.0.1 — standalone IP/domain checker.
+ * TaptapPing APK v1.0.3 — standalone IP/domain checker.
  *
  * Checks each list entry as a proxy address using the TaptapNG
  * in-app engine (probe dial, no primer, no Magisk, no core).
  * Results are copyable: whole working list, bare entries, or one
  * tap per item.
+ *
+ * v1.0.3 UI: two tabs at the top — AKUN (account list, front
+ * screen, TaptapNG Config style) and CEK (the check UI). The
+ * check engine is unchanged from v1.0.2.
  */
 class MainActivity : AppCompatActivity() {
+
+    private enum class Tab { AKUN, CEK }
 
     private lateinit var stores: Stores
     private lateinit var runner: CheckRunner
     private lateinit var adapter: ItemAdapter
+    private lateinit var accountAdapter: AccountAdapter
 
+    // v1.0.3: a LIST of accounts; `template` is always the selected
+    // one (or the blank default when the list is empty).
+    private var accounts: MutableList<ProfileItem> = mutableListOf()
+    private var selectedGuid: String? = null
     private var template: ProfileItem = Stores.defaultTemplate()
     private var mode: CheckMode = CheckMode.WS
     private var entries: List<String> = emptyList()
+    private var tab: Tab = Tab.AKUN
 
-    private lateinit var tvAccount: TextView
+    private lateinit var layoutAkun: View
+    private lateinit var layoutCek: View
+    private lateinit var btnTabAkun: Button
+    private lateinit var btnTabCek: Button
+    private lateinit var tvEmptyAccounts: TextView
+    private lateinit var tvCekAccount: TextView
+    private lateinit var tvCekAccountSub: TextView
     private lateinit var tvListInfo: TextView
     private lateinit var tvProgress: TextView
     private lateinit var btnStart: Button
@@ -65,7 +85,13 @@ class MainActivity : AppCompatActivity() {
         stores = Stores(this)
         runner = CheckRunner(lifecycleScope)
 
-        template = stores.loadTemplate()
+        accounts = stores.loadAccounts()
+        selectedGuid = stores.loadSelectedGuid()
+        if (accounts.none { it.guid == selectedGuid }) {
+            selectedGuid = accounts.firstOrNull()?.guid
+            stores.saveSelectedGuid(selectedGuid)
+        }
+        syncTemplate()
         mode = stores.loadMode()
         entries = stores.loadIpList()
         if (entries.isEmpty() && !stores.hasIpList()) {
@@ -74,7 +100,13 @@ class MainActivity : AppCompatActivity() {
             stores.saveIpList(entries)
         }
 
-        tvAccount = findViewById(R.id.tvAccount)
+        layoutAkun = findViewById(R.id.layoutAkun)
+        layoutCek = findViewById(R.id.layoutCek)
+        btnTabAkun = findViewById(R.id.btnTabAkun)
+        btnTabCek = findViewById(R.id.btnTabCek)
+        tvEmptyAccounts = findViewById(R.id.tvEmptyAccounts)
+        tvCekAccount = findViewById(R.id.tvCekAccount)
+        tvCekAccountSub = findViewById(R.id.tvCekAccountSub)
         tvListInfo = findViewById(R.id.tvListInfo)
         tvProgress = findViewById(R.id.tvProgress)
         btnStart = findViewById(R.id.btnStart)
@@ -85,6 +117,22 @@ class MainActivity : AppCompatActivity() {
         btnModeOnering = findViewById(R.id.btnModeOnering)
         btnModeSni = findViewById(R.id.btnModeSni)
         spConcurrency = findViewById(R.id.spConcurrency)
+
+        val rvAccounts = findViewById<RecyclerView>(R.id.rvAccounts)
+        rvAccounts.layoutManager = LinearLayoutManager(this)
+        accountAdapter = AccountAdapter(
+            items = emptyList(),
+            selectedGuid = null,
+            onSelect = { item -> selectAccount(item.guid) },
+            onShare = { item ->
+                val link = LinkParser.toUri(item)
+                if (link == null) toast("Link tidak bisa dibuat")
+                else copyText(link, "Link disalin")
+            },
+            onEdit = { item -> showAccountDialog(item) },
+            onDelete = { item -> confirmDeleteAccount(item) },
+        )
+        rvAccounts.adapter = accountAdapter
 
         val rv = findViewById<RecyclerView>(R.id.rvItems)
         rv.layoutManager = LinearLayoutManager(this)
@@ -107,12 +155,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        findViewById<Button>(R.id.btnAccount).setOnClickListener { showAccountDialog() }
-        findViewById<Button>(R.id.btnImport).setOnClickListener { showImportDialog() }
-        // v1.0.1: the same actions in the fixed bottom row, so Import
-        // link is always reachable without scrolling.
-        findViewById<Button>(R.id.btnAccountBottom).setOnClickListener { showAccountDialog() }
-        findViewById<Button>(R.id.btnImportBottom).setOnClickListener { showImportDialog() }
+        btnTabAkun.setOnClickListener { showTab(Tab.AKUN) }
+        btnTabCek.setOnClickListener { showTab(Tab.CEK) }
+        findViewById<Button>(R.id.btnAddAccount).setOnClickListener { showImportDialog() }
+        findViewById<FloatingActionButton>(R.id.fabPlay).setOnClickListener {
+            showTab(Tab.CEK)
+            startCheck()
+        }
+        findViewById<View>(R.id.cardCekAccount).setOnClickListener { showTab(Tab.AKUN) }
         findViewById<Button>(R.id.btnEditList).setOnClickListener { showEditListDialog() }
         findViewById<Button>(R.id.btnLoadDefault).setOnClickListener {
             confirmLoad("Muat daftar bawaan 249 IP Cloudflare? Daftar sekarang diganti.") {
@@ -146,9 +196,78 @@ class MainActivity : AppCompatActivity() {
             if (text.isBlank()) toast("Belum ada yang jalan") else copyText(text, "IP jalan disalin (format ips.yaml)")
         }
 
-        refreshAccount()
+        showTab(Tab.AKUN)
+        refreshAccounts()
         refreshModeButtons()
         refreshList()
+    }
+
+    // --- tabs ---
+
+    private fun showTab(t: Tab) {
+        tab = t
+        layoutAkun.visibility = if (t == Tab.AKUN) View.VISIBLE else View.GONE
+        layoutCek.visibility = if (t == Tab.CEK) View.VISIBLE else View.GONE
+        val sel = ColorStateList.valueOf(Color.parseColor("#0F766E"))
+        val unsel = ColorStateList.valueOf(Color.parseColor("#9E9E9E"))
+        btnTabAkun.backgroundTintList = if (t == Tab.AKUN) sel else unsel
+        btnTabCek.backgroundTintList = if (t == Tab.CEK) sel else unsel
+    }
+
+    // --- accounts (v1.0.3) ---
+
+    private fun syncTemplate() {
+        template = accounts.firstOrNull { it.guid == selectedGuid }
+            ?: Stores.defaultTemplate()
+    }
+
+    private fun selectAccount(guid: String) {
+        if (accounts.none { it.guid == guid }) return
+        selectedGuid = guid
+        stores.saveSelectedGuid(guid)
+        syncTemplate()
+        refreshAccounts()
+    }
+
+    private fun refreshAccounts() {
+        accountAdapter.setItems(accounts, selectedGuid)
+        tvEmptyAccounts.visibility = if (accounts.isEmpty()) View.VISIBLE else View.GONE
+        refreshCekHeader()
+    }
+
+    private fun refreshCekHeader() {
+        val hasCreds = when (template.configType) {
+            ConfigType.VMESS, ConfigType.VLESS -> template.uuid.isNotBlank()
+            ConfigType.TROJAN, ConfigType.SHADOWSOCKS -> template.password.isNotBlank()
+            else -> false
+        }
+        if (accounts.isEmpty() || !hasCreds) {
+            tvCekAccount.text = "Akun: belum diisi — Import link dulu"
+            tvCekAccountSub.text = "Ketuk untuk buka tab AKUN"
+        } else {
+            tvCekAccount.text = template.displayName()
+            val addr = template.address.ifBlank { template.sni.ifBlank { template.host } }
+            tvCekAccountSub.text = "$addr:${template.port} · ${template.typeDescription()}"
+        }
+    }
+
+    private fun confirmDeleteAccount(item: ProfileItem) {
+        AlertDialog.Builder(this)
+            .setMessage("Hapus akun \"${item.displayName()}\"?")
+            .setPositiveButton("Hapus") { _, _ ->
+                val wasSelected = item.guid == selectedGuid
+                accounts.removeAll { it.guid == item.guid }
+                if (wasSelected) {
+                    selectedGuid = accounts.firstOrNull()?.guid
+                    stores.saveSelectedGuid(selectedGuid)
+                }
+                stores.saveAccounts(accounts)
+                syncTemplate()
+                refreshAccounts()
+                toast("Akun dihapus")
+            }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
     // --- list / progress ---
@@ -163,20 +282,6 @@ class MainActivity : AppCompatActivity() {
         val done = runner.results.count { it.status == CheckStatus.OK || it.status == CheckStatus.FAIL }
         val ok = runner.results.count { it.status == CheckStatus.OK }
         tvProgress.text = "$done/${runner.results.size} · $ok jalan"
-    }
-
-    private fun refreshAccount() {
-        val hasCreds = when (template.configType) {
-            ConfigType.VMESS, ConfigType.VLESS -> template.uuid.isNotBlank()
-            ConfigType.TROJAN, ConfigType.SHADOWSOCKS -> template.password.isNotBlank()
-            else -> false
-        }
-        val label = if (hasCreds) {
-            "Akun: ${protoLabel(template)} ${template.address.ifBlank { template.sni.ifBlank { template.host } }}:${template.port} · ${template.network} ${if (template.tls) "TLS" else ""}"
-        } else {
-            "Akun: belum diisi — Import link dulu"
-        }
-        tvAccount.text = label
     }
 
     private fun protoLabel(item: ProfileItem): String = when (item.configType) {
@@ -305,20 +410,23 @@ class MainActivity : AppCompatActivity() {
             .setView(et)
             .setPositiveButton("Import") { _, _ ->
                 val text = et.text.toString().trim()
-                val item = LinkParser.parse(text)
-                    ?: LinkParser.parseBatch(text).firstOrNull()
-                if (item == null) {
+                // Append as NEW account(s); never overwrite the list.
+                val items = LinkParser.parseBatch(text)
+                    .ifEmpty { listOfNotNull(LinkParser.parse(text)) }
+                if (items.isEmpty()) {
                     toast("Link tidak dikenali")
                     return@setPositiveButton
                 }
-                // The link's address is the REAL domain; the test
-                // address always comes from Daftar IP (Magisk parity).
-                template = item.copy(
-                    remarks = item.remarks.ifBlank { "Taptap edukasi" },
-                )
-                stores.saveTemplate(template)
-                refreshAccount()
-                toast("Akun diimpor: ${template.remarks}")
+                val added = items.map { item ->
+                    // The link's address is the REAL domain; the test
+                    // address always comes from Daftar IP (Magisk parity).
+                    item.copy(remarks = item.remarks.ifBlank { "Taptap edukasi" })
+                }
+                accounts.addAll(added)
+                stores.saveAccounts(accounts)
+                // Select the newly imported account.
+                selectAccount(added.first().guid)
+                toast("Akun diimpor: ${added.first().remarks}" + if (added.size > 1) " (+${added.size - 1} lagi)" else "")
             }
             .setNegativeButton("Batal", null)
             .show()
@@ -345,7 +453,13 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showAccountDialog() {
+    /**
+     * Account editor, parameterized for one account (v1.0.3): the
+     * edited result is written back into the list by guid, and the
+     * active template follows when the selected account was edited.
+     * Same fields as before.
+     */
+    private fun showAccountDialog(item: ProfileItem) {
         val view = LayoutInflater.from(this).inflate(R.layout.dialog_account, null)
         val spProto = view.findViewById<Spinner>(R.id.spProto)
         val spNetwork = view.findViewById<Spinner>(R.id.spNetwork)
@@ -365,19 +479,19 @@ class MainActivity : AppCompatActivity() {
         spNetwork.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, nets)
             .apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
 
-        spProto.setSelection(protos.indexOf(protoLabel(template)).coerceAtLeast(0))
-        spNetwork.setSelection(nets.indexOf(template.network.ifBlank { "ws" }).coerceAtLeast(0))
-        etAddress.setText(template.address)
-        etPort.setText(template.port.toString())
+        spProto.setSelection(protos.indexOf(protoLabel(item)).coerceAtLeast(0))
+        spNetwork.setSelection(nets.indexOf(item.network.ifBlank { "ws" }).coerceAtLeast(0))
+        etAddress.setText(item.address)
+        etPort.setText(item.port.toString())
         etSecret.setText(
-            if (template.configType == ConfigType.VMESS || template.configType == ConfigType.VLESS) template.uuid
-            else template.password
+            if (item.configType == ConfigType.VMESS || item.configType == ConfigType.VLESS) item.uuid
+            else item.password
         )
-        etMethod.setText(template.method)
-        etHost.setText(template.host)
-        etPath.setText(template.path)
-        etSni.setText(template.sni)
-        cbTls.isChecked = template.tls
+        etMethod.setText(item.method)
+        etHost.setText(item.host)
+        etPath.setText(item.path)
+        etSni.setText(item.sni)
+        cbTls.isChecked = item.tls
 
         AlertDialog.Builder(this)
             .setTitle("Edit akun")
@@ -390,7 +504,7 @@ class MainActivity : AppCompatActivity() {
                     else -> ConfigType.VMESS
                 }
                 val secret = etSecret.text.toString()
-                template = template.copy(
+                val updated = item.copy(
                     configType = proto,
                     address = etAddress.text.toString().trim(),
                     port = etPort.text.toString().toIntOrNull() ?: 443,
@@ -403,8 +517,11 @@ class MainActivity : AppCompatActivity() {
                     sni = etSni.text.toString().trim(),
                     tls = cbTls.isChecked,
                 )
-                stores.saveTemplate(template)
-                refreshAccount()
+                val idx = accounts.indexOfFirst { it.guid == item.guid }
+                if (idx >= 0) accounts[idx] = updated
+                stores.saveAccounts(accounts)
+                syncTemplate()
+                refreshAccounts()
             }
             .setNegativeButton("Batal", null)
             .show()
@@ -437,7 +554,60 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
-    // --- adapter ---
+    // --- account adapter (v1.0.3) ---
+
+    private class AccountAdapter(
+        private var items: List<ProfileItem>,
+        private var selectedGuid: String?,
+        private val onSelect: (ProfileItem) -> Unit,
+        private val onShare: (ProfileItem) -> Unit,
+        private val onEdit: (ProfileItem) -> Unit,
+        private val onDelete: (ProfileItem) -> Unit,
+    ) : RecyclerView.Adapter<AccountAdapter.VH>() {
+
+        class VH(view: View) : RecyclerView.ViewHolder(view) {
+            val vAccent: View = view.findViewById(R.id.vAccent)
+            val tvName: TextView = view.findViewById(R.id.tvAccName)
+            val tvAddr: TextView = view.findViewById(R.id.tvAccAddr)
+            val tvProto: TextView = view.findViewById(R.id.tvAccProto)
+            val btnShare: ImageButton = view.findViewById(R.id.btnShare)
+            val btnEdit: ImageButton = view.findViewById(R.id.btnEditAcc)
+            val btnDelete: ImageButton = view.findViewById(R.id.btnDeleteAcc)
+        }
+
+        fun setItems(newItems: List<ProfileItem>, newSelectedGuid: String?) {
+            items = newItems
+            selectedGuid = newSelectedGuid
+            notifyDataSetChanged()
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val v = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_account, parent, false)
+            return VH(v)
+        }
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val item = items[position]
+            holder.tvName.text = item.displayName()
+            val addr = item.address.ifBlank { item.sni.ifBlank { item.host } }
+            holder.tvAddr.text = "$addr:${item.port}"
+            holder.tvProto.text = item.typeDescription()
+            holder.vAccent.visibility =
+                if (item.guid == selectedGuid) View.VISIBLE else View.GONE
+            holder.itemView.setOnClickListener { onSelect(item) }
+            holder.btnShare.setOnClickListener { onShare(item) }
+            holder.btnEdit.setOnClickListener { onEdit(item) }
+            holder.btnDelete.setOnClickListener { onDelete(item) }
+        }
+
+        override fun getItemCount(): Int = items.size
+    }
+
+    // --- check-result adapter ---
+    // v1.0.2 fix (DO NOT regress): update() replaces the item in the
+    // list BEFORE notifyItemChanged(idx), so an OK row shows its ms
+    // instead of staying "—".
 
     private class ItemAdapter(
         private var items: List<CheckResult>,

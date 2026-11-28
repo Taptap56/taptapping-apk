@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- v1.0.3: two tabs (AKUN / CEK) in one activity, Views only.
+     AKUN is the front screen (account list, TaptapNG Config style);
+     CEK holds the check UI that used to fill the whole screen.
+     The old account card and the v1.0.1 fixed bottom Import/Edit row
+     are gone — their functions live on the AKUN tab. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -6,245 +11,297 @@
     android:orientation="vertical"
     android:padding="12dp">
 
-    <!-- Scrollable upper content: account card, modes, list controls,
-         and the result list. The bottom action buttons stay fixed so
-         Import link / Mulai cek are always reachable.
-         v1.0.1: the root used to be a plain LinearLayout with no
-         ScrollView, so the top card was unreachable on small screens
-         (only the RecyclerView scrolled internally). -->
-    <androidx.core.widget.NestedScrollView
+    <!-- Tabs at the very top, styled like the mode buttons. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btnTabAkun"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="AKUN" />
+
+        <Button
+            android:id="@+id/btnTabCek"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="CEK" />
+    </LinearLayout>
+
+    <!-- ============ AKUN tab ============ -->
+    <FrameLayout
+        android:id="@+id/layoutAkun"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:fillViewport="true">
+        android:layout_weight="1">
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:orientation="vertical">
 
-            <com.google.android.material.card.MaterialCardView
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                app:cardBackgroundColor="@color/card_bg"
-                app:cardElevation="2dp">
+                android:orientation="horizontal">
 
-                <LinearLayout
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:layout_weight="1"
+                    android:text="Akun"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnAddAccount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="+ Import link" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvEmptyAccounts"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="Belum ada akun — ketuk + untuk Import link"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvAccounts"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/fabPlay"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="16dp"
+            android:backgroundTint="#2EE6A8"
+            android:contentDescription="Cek akun terpilih"
+            android:src="@android:drawable/ic_media_play"
+            app:tint="@android:color/black" />
+    </FrameLayout>
+
+    <!-- ============ CEK tab ============ -->
+    <LinearLayout
+        android:id="@+id/layoutCek"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <androidx.core.widget.NestedScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- Compact active-account header; tap jumps to AKUN. -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardCekAccount"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <TextView
-                        android:id="@+id/tvAccount"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Akun: belum diisi — Import link dulu"
-                        android:textColor="@android:color/white"
-                        android:textSize="14sp" />
+                    android:layout_marginBottom="8dp"
+                    app:cardBackgroundColor="@color/card_bg"
+                    app:cardElevation="2dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:orientation="horizontal">
+                        android:orientation="vertical"
+                        android:padding="12dp">
 
-                        <Button
-                            android:id="@+id/btnAccount"
-                            android:layout_width="0dp"
+                        <TextView
+                            android:id="@+id/tvCekAccount"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Edit akun" />
+                            android:text="Akun: belum diisi — Import link dulu"
+                            android:textColor="@android:color/white"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
 
-                        <Button
-                            android:id="@+id/btnImport"
-                            android:layout_width="0dp"
+                        <TextView
+                            android:id="@+id/tvCekAccountSub"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Import link" />
+                            android:text=""
+                            android:textColor="@android:color/white"
+                            android:textSize="12sp" />
                     </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnModeWs"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="WS" />
+
+                    <Button
+                        android:id="@+id/btnModeOnering"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Onering" />
+
+                    <Button
+                        android:id="@+id/btnModeSni"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="SNI" />
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="4dp"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btnModeWs"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="WS" />
-
-                <Button
-                    android:id="@+id/btnModeOnering"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Onering" />
-
-                <Button
-                    android:id="@+id/btnModeSni"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="SNI" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/tvModeHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:text="WS: item = address. Onering/SNI: item = bug/SNI, address = domain asli."
-                android:textSize="12sp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="4dp"
-                android:orientation="horizontal">
 
                 <TextView
-                    android:id="@+id/tvListInfo"
-                    android:layout_width="0dp"
+                    android:id="@+id/tvModeHint"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Daftar: 0"
-                    android:textSize="14sp" />
+                    android:layout_marginBottom="8dp"
+                    android:text="WS: item = address. Onering/SNI: item = bug/SNI, address = domain asli."
+                    android:textSize="12sp" />
 
-                <Button
-                    android:id="@+id/btnEditList"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Edit" />
+                    android:layout_marginBottom="4dp"
+                    android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btnLoadDefault"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="249 IP" />
+                    <TextView
+                        android:id="@+id/tvListInfo"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Daftar: 0"
+                        android:textSize="14sp" />
 
-                <Button
-                    android:id="@+id/btnLoadBugs"
-                    android:layout_width="wrap_content"
+                    <Button
+                        android:id="@+id/btnEditList"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Edit" />
+
+                    <Button
+                        android:id="@+id/btnLoadDefault"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="249 IP" />
+
+                    <Button
+                        android:id="@+id/btnLoadBugs"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="16 bug" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="16 bug" />
+                    android:layout_marginBottom="4dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Paralel: "
+                        android:textSize="14sp" />
+
+                    <Spinner
+                        android:id="@+id/spConcurrency"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+
+                    <TextView
+                        android:id="@+id/tvProgress"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="end"
+                        android:text="0/0 · 0 jalan"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvItems"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false" />
             </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
 
-            <LinearLayout
-                android:layout_width="match_parent"
+        <!-- Fixed bottom action area of the CEK tab. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnStart"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="4dp"
-                android:orientation="horizontal">
+                android:layout_weight="1"
+                android:text="Mulai cek" />
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Paralel: "
-                    android:textSize="14sp" />
-
-                <Spinner
-                    android:id="@+id/spConcurrency"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
-
-                <TextView
-                    android:id="@+id/tvProgress"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="end"
-                    android:text="0/0 · 0 jalan"
-                    android:textSize="14sp" />
-            </LinearLayout>
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvItems"
-                android:layout_width="match_parent"
+            <Button
+                android:id="@+id/btnStop"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:nestedScrollingEnabled="false" />
+                android:layout_weight="1"
+                android:text="Stop"
+                android:enabled="false" />
         </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
 
-    <!-- Fixed bottom action area: always on screen, never depends on
-         scrolling. Import link lives here too (v1.0.1) so it is
-         reachable even when the list is long. -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/btnImportBottom"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:backgroundTint="#2EE6A8"
-            android:text="Import link"
-            android:textColor="@android:color/black" />
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/btnAccountBottom"
-            android:layout_width="0dp"
+            <Button
+                android:id="@+id/btnCopyOk"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Salin yang jalan (ms)" />
+
+            <Button
+                android:id="@+id/btnCopyBare"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Salin IP jalan (yaml)" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Edit akun" />
+            android:layout_marginTop="8dp"
+            android:text="Kontrol: 104.17.3.81 harus jalan. Ketuk satu baris untuk salin IP/domain itu. Cek tanpa primer — hasil hijau berarti benar jalan."
+            android:textSize="12sp" />
     </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/btnStart"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Mulai cek" />
-
-        <Button
-            android:id="@+id/btnStop"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Stop"
-            android:enabled="false" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/btnCopyOk"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Salin yang jalan (ms)" />
-
-        <Button
-            android:id="@+id/btnCopyBare"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Salin IP jalan (yaml)" />
-    </LinearLayout>
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Kontrol: 104.17.3.81 harus jalan. Ketuk satu baris untuk salin IP/domain itu. Cek tanpa primer — hasil hijau berarti benar jalan."
-        android:textSize="12sp" />
 
 </LinearLayout>
