@@ -129,7 +129,7 @@ class VmessClient(
         // M3: the ladder is a socket (TCP → TLS → WS) for a plain
         // entry, or a DNSTT smux stream (→ TLS → WS) for a SlowDNS
         // entry. Everything below is identical for both.
-        val transport = Transport.open(item, stats)
+        val transport = DirectTransport.open(item, stats)
         try {
             val session = VmessCrypto.newSession(item, targetHost, targetPort)
             transport.output.write(session.requestBytes)
@@ -259,7 +259,7 @@ class VmessClient(
             val (_, session) = pool.openUdpSession(targetHost, targetPort, stats)
             return TrackedProxyUdpSession(MuxUdpSession(session), openUdpSessions)
         }
-        val transport = Transport.open(item, stats)
+        val transport = DirectTransport.open(item, stats)
         try {
             val session = VmessCrypto.newSession(
                 item, targetHost, targetPort, VmessCrypto.CMD_UDP,
@@ -369,7 +369,7 @@ class VmessClient(
      */
     private fun openMuxConnection(stats: SpeedStats?): MuxConnection {
         val opener = muxLadderOpener
-            ?: { it: ProfileItem, s: SpeedStats? -> Transport.open(it, s) }
+            ?: { it: ProfileItem, s: SpeedStats? -> DirectTransport.open(it, s) }
         val transport = opener(item, stats)
         try {
             val session = VmessCrypto.newSession(item, Mux.TARGET_HOST, Mux.TARGET_PORT, VmessCrypto.CMD_MUX)
@@ -421,9 +421,6 @@ class VmessClient(
         // v1.0.5 (kelompok D): tutup semua koneksi mux (dan
         // session-sessionnya) supaya thread pembaca berhenti.
         runCatching { muxPool?.close() }
-        // M3: tear the DNSTT session down too (stops the KCP/DNS
-        // loops; a leaked session would keep polling the resolver).
-        runCatching { slowDns.close() }
     }
 }
 

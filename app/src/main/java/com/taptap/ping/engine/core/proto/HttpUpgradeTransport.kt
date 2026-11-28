@@ -77,7 +77,7 @@ object HttpUpgradeTransport {
         val header = String(headerBytes, Charsets.UTF_8)
         val lines = header.split("\r\n")
         val statusLine = lines.firstOrNull() ?: ""
-        val code = SshPayload.statusCode(statusLine)
+        val code = statusCode(statusLine)
         if (code != "101") {
             throw IOException("HTTPUpgrade handshake gagal: $statusLine")
         }
@@ -94,6 +94,16 @@ object HttpUpgradeTransport {
         // v1.0.2 (XVEON order): the server's own status line.
         DialLog.log("HTTPUpgrade", "Server response: $statusLine")
         return HttpUpgradeStream(rawIn, rawOut)
+    }
+
+    /**
+     * HTTP status code from a status line ("HTTP/1.1 101 ..." -> "101").
+     * Same rule as SshPayload.statusCode (not copied: the rest of that
+     * file is SSH payload logic, out of scope here).
+     */
+    private fun statusCode(statusLine: String): String {
+        val fields = statusLine.trim().split(Regex("\\s+"))
+        return if (fields.size >= 2) fields[1] else ""
     }
 
     /** Read HTTP response headers byte-by-byte until the blank line. */

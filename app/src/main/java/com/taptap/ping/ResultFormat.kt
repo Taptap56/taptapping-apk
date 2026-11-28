@@ -14,12 +14,19 @@ object ResultFormat {
             if (ok.isEmpty()) "" else "\n"
     }
 
-    /** Bare working entries, one per line, fastest first. */
-    fun bareWorkingEntries(results: List<CheckResult>): String {
+    /**
+     * ips.yaml form — paste directly into ips.yaml (or back into the
+     * list editor, which accepts the same format). Fastest first.
+     */
+    fun yamlWorkingEntries(results: List<CheckResult>): String {
         val ok = results.filter { it.status == CheckStatus.OK }
             .sortedBy { it.msMs ?: Long.MAX_VALUE }
-        return ok.joinToString("\n") { it.entry } +
-            if (ok.isEmpty()) "" else "\n"
+        if (ok.isEmpty()) return ""
+        return buildString {
+            append("# TaptapPing — IP/domain yang jalan (hasil cek).\n")
+            append("ips:\n")
+            for (r in ok) append("  - ").append(r.entry).append("\n")
+        }
     }
 
     /** `<entry> <proto>-fail` / `<entry> ping-fail` — kept for parity. */

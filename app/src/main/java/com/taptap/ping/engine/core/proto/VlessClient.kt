@@ -107,7 +107,7 @@ class VlessClient(
             "VLESS encryption tidak didukung: $encryption (hanya none)"
         }
         // M3: socket ladder or DNSTT ladder (see VmessClient).
-        val transport = Transport.open(item, stats)
+        val transport = DirectTransport.open(item, stats)
         try {
             val header = VlessCrypto.buildRequestHeader(item.uuid, targetHost, targetPort)
             transport.output.write(header)
@@ -202,7 +202,7 @@ class VlessClient(
             val (_, session) = pool.openUdpSession(targetHost, targetPort, stats)
             return TrackedProxyUdpSession(MuxUdpSession(session), openUdpSessions)
         }
-        val transport = Transport.open(item, stats)
+        val transport = DirectTransport.open(item, stats)
         try {
             val header = VlessCrypto.buildRequestHeader(
                 item.uuid, targetHost, targetPort, VlessCrypto.CMD_UDP,
@@ -300,7 +300,7 @@ class VlessClient(
      */
     private fun openMuxConnection(stats: SpeedStats?): MuxConnection {
         val opener = muxLadderOpener
-            ?: { it: ProfileItem, s: SpeedStats? -> Transport.open(it, s) }
+            ?: { it: ProfileItem, s: SpeedStats? -> DirectTransport.open(it, s) }
         val transport = opener(item, stats)
         try {
             val header = VlessCrypto.buildRequestHeader(
@@ -351,8 +351,6 @@ class VlessClient(
         openStreams.toList().forEach { runCatching { it.close() } }
         // v1.0.5 (kelompok D): tutup semua koneksi mux (lihat VmessClient).
         runCatching { muxPool?.close() }
-        // M3: tear the DNSTT session down too (see VmessClient).
-        runCatching { slowDns.close() }
     }
 }
 

@@ -11,6 +11,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -58,7 +60,6 @@ class CheckRunner(
     val running: Boolean get() = job?.isActive == true
 
     fun start(
-        context: android.content.Context,
         items: List<String>,
         template: ProfileItem,
         mode: CheckMode,
@@ -71,9 +72,7 @@ class CheckRunner(
         val list = items.map { CheckResult(it) }
         results = list
         job = scope.launch {
-            NetworkBypass.install(context)
-            try {
-                val sem = Semaphore(concurrency.coerceIn(1, 16))
+            val sem = Semaphore(concurrency.coerceIn(1, 16))
             val jobs = list.map { result ->
                 async(Dispatchers.IO) {
                     sem.withPermit {
@@ -92,9 +91,6 @@ class CheckRunner(
             }
             jobs.joinAll()
             withContext(Dispatchers.Main) { onFinished() }
-            } finally {
-                NetworkBypass.uninstall()
-            }
         }
     }
 

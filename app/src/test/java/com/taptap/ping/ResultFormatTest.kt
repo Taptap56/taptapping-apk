@@ -21,11 +21,16 @@ class ResultFormatTest {
     }
 
     @Test
-    fun `bare working entries are fastest first, one per line`() {
+    fun `yaml working entries paste directly into ips yaml`() {
         assertEquals(
-            "13.249.231.93\n104.17.3.81\n",
-            ResultFormat.bareWorkingEntries(results()),
+            "# TaptapPing — IP/domain yang jalan (hasil cek).\n" +
+                "ips:\n  - 13.249.231.93\n  - 104.17.3.81\n",
+            ResultFormat.yamlWorkingEntries(results()),
         )
+        // …and the yaml parses back into the same entries.
+        val (parsed, invalid) = IpList.parse(ResultFormat.yamlWorkingEntries(results()))
+        assertEquals(listOf("13.249.231.93", "104.17.3.81"), parsed)
+        assertEquals(emptyList<String>(), invalid)
     }
 
     @Test
@@ -39,7 +44,7 @@ class ResultFormatTest {
     @Test
     fun `empty results produce empty text`() {
         assertEquals("", ResultFormat.proxyOkLines(emptyList(), "vmess"))
-        assertEquals("", ResultFormat.bareWorkingEntries(emptyList()))
+        assertEquals("", ResultFormat.yamlWorkingEntries(emptyList()))
         assertEquals("", ResultFormat.proxyFailLines(emptyList(), "vmess"))
     }
 }

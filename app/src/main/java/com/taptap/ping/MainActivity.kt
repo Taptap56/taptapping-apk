@@ -24,7 +24,9 @@ import androidx.recyclerview.widget.RecyclerView
 import com.taptap.ping.engine.core.LinkParser
 import com.taptap.ping.engine.data.ConfigType
 import com.taptap.ping.engine.data.ProfileItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -136,8 +138,8 @@ class MainActivity : AppCompatActivity() {
             if (text.isBlank()) toast("Belum ada yang jalan") else copyText(text, "Hasil jalan disalin")
         }
         btnCopyBare.setOnClickListener {
-            val text = ResultFormat.bareWorkingEntries(runner.results)
-            if (text.isBlank()) toast("Belum ada yang jalan") else copyText(text, "IP jalan disalin")
+            val text = ResultFormat.yamlWorkingEntries(runner.results)
+            if (text.isBlank()) toast("Belum ada yang jalan") else copyText(text, "IP jalan disalin (format ips.yaml)")
         }
 
         refreshAccount()
@@ -228,36 +230,55 @@ class MainActivity : AppCompatActivity() {
         btnStop.isEnabled = true
         adapter.setItems(entries.map { CheckResult(it) })
         updateProgress()
-        runner.start(
-            context = this,
-            items = entries,
-            template = template,
-            mode = mode,
-            concurrency = stores.loadConcurrency(),
-            onItemUpdate = { result ->
-                adapter.update(result)
-                updateProgress()
-            },
-            onFinished = {
+        // Direct-dial gate (off the main thread — the cellular request
+        // waits up to 8 s). If a VPN is active and no physical network
+        // can be bound, do NOT start: the check would run through the
+        // tunnel and every IP would look "working".
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) { NetworkBypass.install(this@MainActivity) }
+            if (!ok) {
                 btnStart.isEnabled = true
                 btnStop.isEnabled = false
-                saveResultFiles()
-                updateProgress()
-                val ok = runner.results.count { it.status == CheckStatus.OK }
-                toast("Selesai: $ok/${entries.size} jalan")
-            },
-        )
+                toast("VPN aktif (TB/TC) dan bypass gagal — matikan TB/TC dulu, lalu cek lagi")
+                return@launch
+            }
+            runner.start(
+                items = entries,
+                template = template,
+                mode = mode,
+                concurrency = stores.loadConcurrency(),
+                onItemUpdate = { result ->
+                    adapter.update(result)
+                    updateProgress()
+                },
+                onFinished = {
+                    NetworkBypass.uninstall()
+                    btnStart.isEnabled = true
+                    btnStop.isEnabled = false
+                    saveResultFiles()
+                    updateProgress()
+                    val okCount = runner.results.count { it.status == CheckStatus.OK }
+                    toast("Selesai: $okCount/${entries.size} jalan")
+                },
+            )
+        }
     }
 
     private fun stopCheck() {
         lifecycleScope.launch {
             runner.awaitStop()
+            NetworkBypass.uninstall()
             btnStart.isEnabled = true
             btnStop.isEnabled = false
             saveResultFiles()
             updateProgress()
             toast("Cek dihentikan")
         }
+    }
+
+    override fun onDestroy() {
+        NetworkBypass.uninstall()
+        super.onDestroy()
     }
 
     private fun saveResultFiles() {
