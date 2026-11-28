@@ -203,7 +203,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="8dp"
-                    android:text="WS: item = address. Onering/SNI: item = bug/SNI, address = domain asli."
+                    android:text="Ketuk salah satu bug untuk menyalinnya."
                     android:textSize="12sp" />
 
                 <LinearLayout
