@@ -80,7 +80,11 @@ class CheckRunner(
                         result.status = CheckStatus.RUNNING
                         withContext(Dispatchers.Main) { onItemUpdate(result) }
                         val candidate = candidateFor(template, mode, result.entry)
-                        val probe = probeOnce(candidate, timeoutMs)
+                        val probe = probeOnce(
+                            candidate,
+                            timeoutMs,
+                            tlsOnly = mode == CheckMode.SNI,
+                        )
                         result.status = if (probe.ok) CheckStatus.OK else CheckStatus.FAIL
                         result.msMs = probe.msMs
                         result.stage = probe.stage
@@ -104,13 +108,35 @@ class CheckRunner(
         job = null
     }
 
-    /** One probe dial. Returns Ok only when the probe completes. */
-    fun probeOnce(item: ProfileItem, timeoutMs: Int = 10_000): ProbeOutcome {
+    /**
+     * One probe dial. Returns Ok only when the probe completes.
+     *
+     * v1.0.7: [tlsOnly] (SNI mode only) stops after the TLS
+     * handshake — the SNI exists only in the TLS handshake, so a
+     * successful handshake is the verdict (ms = dial start → TLS
+     * established). No WS or protocol handshake runs, so SNI-mode
+     * failures can only be DNS / TCP / TLS gagal. WS and Onering
+     * modes keep the full probe.
+     */
+    fun probeOnce(item: ProfileItem, timeoutMs: Int = 10_000, tlsOnly: Boolean = false): ProbeOutcome {
         val start = SystemClock.elapsedRealtime()
         val watchdog = DialWatchdog(timeoutMs.toLong())
         Transport.setThreadWatchdog(watchdog)
         try {
             watchdog.start()
+            if (tlsOnly) {
+                // TLS-only check (SNI mode): Transport.open returns
+                // the stream right after the TLS handshake. Close it
+                // without any further handshake; a failure surfaces
+                // as DNS / TCP / TLS gagal via the catch below.
+                val stream = Transport.open(item, tlsOnly = true)
+                try {
+                    stream.close()
+                } catch (_: Exception) {
+                }
+                val ms = SystemClock.elapsedRealtime() - start
+                return ProbeOutcome(ok = true, msMs = ms)
+            }
             val client = ProxyClientFactory.create(item)
             try {
                 // Probe dial: header + probe body, then the response

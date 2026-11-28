@@ -225,6 +225,13 @@ object Transport {
      * The exception types are preserved on purpose: [SocketTimeoutException]
      * stays a timeout and [SSLException] stays a TLS failure, so
      * `TunForwarder.dialFailureReason` keeps mapping them the same way.
+     *
+     * v1.0.7 (TaptapPing SNI mode): [tlsOnly] returns the stream
+     * right after the TLS handshake instead of continuing to WS /
+     * HTTPUpgrade — the SNI lives only in the TLS handshake, so a
+     * successful handshake is the whole verdict. Only meaningful
+     * when [ProfileItem.tls] is true (SNI mode requires TLS=1 — see
+     * CheckMode.modeError).
      */
     fun open(
         item: ProfileItem,
@@ -235,6 +242,12 @@ object Transport {
          * protocol).
          */
         tlsProtocols: Array<String>? = null,
+        /**
+         * v1.0.7 (TaptapPing SNI mode): TLS-only check — stop after
+         * the TLS handshake, no WS / HTTPUpgrade stage. The caller
+         * closes the returned stream without any further handshake.
+         */
+        tlsOnly: Boolean = false,
     ): OpenStream {
         require(item.address.isNotBlank()) { "Address proxy kosong" }
         require(item.port in 1..65535) { "Port proxy di luar 1..65535: ${item.port}" }
@@ -396,6 +409,13 @@ object Transport {
                     }
                     throw IOException("TLS gagal: ${e.message}", e)
                 }
+            }
+            // v1.0.7 (TaptapPing SNI mode): TLS-only check — the
+            // handshake above is the verdict. Return the TLS stream
+            // now; no WS / HTTPUpgrade / protocol handshake follows.
+            // The caller closes the stream.
+            if (tlsOnly) {
+                return OpenStream(socket, input, output)
             }
             // v1.0.16: time every read from the transport stream
             // (TLS unwrap + socket wait — inseparable on the
