@@ -100,6 +100,7 @@ class PinnedCertTest {
     }
 
     private class FakeCert(private val encoded: ByteArray) : X509Certificate() {
+        override fun toString(): String = "FakeCert"
         override fun getEncoded(): ByteArray = encoded
         override fun verify(key: PublicKey) {}
         override fun verify(key: PublicKey, sigProvider: String) {}
