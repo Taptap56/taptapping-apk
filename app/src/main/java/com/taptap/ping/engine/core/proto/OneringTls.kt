@@ -143,6 +143,7 @@ internal class OrderedExtensions : Hashtable<Int, ByteArray>() {
 
 /**
  * Shared Bouncy Castle certificate validation (Onering, v1.0.23):
+ * pin pcs when pinnedCA256 is set (v1.0.10, wins over both),
  * trust-all when insecure, otherwise the platform default
  * TrustManager with HOSTNAME-AWARE verification against [hostname]
  * (the SNI / real domain).
@@ -224,12 +225,27 @@ internal fun bcTlsAuthentication(
     insecure: Boolean,
     trustManager: X509TrustManager?,
     hostname: String,
+    pinnedCA256: String = "",
 ): TlsAuthentication {
     return object : TlsAuthentication {
         override fun notifyServerCertificate(serverCertificate: TlsServerCertificate) {
-            if (insecure) return
             val chain = serverCertificate.certificate.certificateList
             if (chain.isEmpty()) throw IOException("Sertifikat server kosong")
+            // v1.0.10: pin pcs menang atas insecure/platform —
+            // sertifikat self-signed yang cocok diterima walau
+            // SNI/bug diganti; yang tidak cocok ditolak. Tanpa
+            // ini akun gRPC user (insecure=0 + pcs) selalu
+            // "TLS gagal" di mode Onering juga.
+            if (pinnedCA256.isNotBlank()) {
+                PinnedCert.verifyEncoded(
+                    chain.map {
+                        (it as org.bouncycastle.tls.crypto.TlsCertificate).encoded
+                    },
+                    pinnedCA256,
+                )
+                return
+            }
+            if (insecure) return
             val cf = CertificateFactory.getInstance("X.509")
             val x509 = chain.map { tlsCert ->
                 cf.generateCertificate(
@@ -280,8 +296,9 @@ private fun platformTrustManager(): X509TrustManager {
 /**
  * Bouncy Castle TLS client for an Onering entry: SNI = real domain,
  * ALPN = item.alpn, and the 0xff00 bug extension first. Certificate
- * validation mirrors TlsUtil: trust-all when insecure, otherwise the
- * platform default TrustManager with hostname verification against
+ * validation mirrors TlsUtil: pin pcs when set (v1.0.10), trust-all
+ * when insecure, otherwise the platform default TrustManager with
+ * hostname verification against
  * the SNI (v1.0.20: hostname-aware check via
  * X509TrustManagerExtensions — the 2-arg call is refused on
  * Android once a <domain-config> exists).
@@ -293,6 +310,7 @@ internal class OneringTlsClient(
     private val bug: String,
     private val insecure: Boolean,
     private val trustManager: X509TrustManager? = null,
+    private val pinnedCA256: String = "",
 ) : DefaultTlsClient(crypto) {
 
     /** Negotiated TLS version, recorded by [notifyServerVersion]. */
@@ -358,7 +376,7 @@ internal class OneringTlsClient(
     }
 
     override fun getAuthentication(): TlsAuthentication =
-        bcTlsAuthentication(insecure, trustManager, sni)
+        bcTlsAuthentication(insecure, trustManager, sni, pinnedCA256)
 }
 
 /**
@@ -398,7 +416,10 @@ object OneringTls {
         val crypto = BcTlsCrypto(SecureRandom())
         val out = if (fragmentConfig != null) FragmentingOutputStream(output, fragmentConfig) else output
         val protocol = TlsClientProtocol(input, out)
-        val client = OneringTlsClient(crypto, sni, item.alpn, bug, item.insecure, trustManager)
+        val client = OneringTlsClient(
+            crypto, sni, item.alpn, bug, item.insecure, trustManager,
+            pinnedCA256 = item.pinnedCA256,
+        )
         protocol.connect(client)
         // v1.0.2 (XVEON order): name the negotiated version —
         // "TLS established: TLSv1.3" — not just "TLS ok".

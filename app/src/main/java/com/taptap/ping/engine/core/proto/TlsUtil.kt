@@ -28,6 +28,10 @@ import javax.net.ssl.X509TrustManager
  * - insecure = trust-all certificates (user option, same meaning as
  *   v2rayNG "allowInsecure"). No hostname verification is done on a raw
  *   SSLSocket either way — verification only exists in HttpsURLConnection.
+ * - pinnedCA256 (`pcs`, v1.0.10) = SHA-256 fingerprint pin, checked
+ *   by [PinnedCert]; wins over insecure. Without it a self-signed
+ *   server cert (user's gRPC account, insecure=0 + pcs) was rejected
+ *   by the platform default on every check item.
  * - The plain socket's SO_TIMEOUT is carried over as the handshake
  *   timeout; callers clear it after dial().
  */
@@ -67,10 +71,19 @@ object TlsUtil {
     ): SSLSocket {
         val socketForTls: Socket =
             if (fragmentConfig != null) FragmentSocket(plain, fragmentConfig) else plain
-        val factory: SSLSocketFactory = if (item.insecure) {
-            trustAllContext.socketFactory
-        } else {
-            SSLSocketFactory.getDefault() as SSLSocketFactory
+        val factory: SSLSocketFactory = when {
+            // v1.0.10: pin pcs menang atas insecure/platform —
+            // sertifikat self-signed yang cocok diterima walau
+            // SNI diganti bug; yang tidak cocok ditolak.
+            item.pinnedCA256.isNotBlank() -> SSLContext.getInstance("TLS").apply {
+                init(
+                    null,
+                    arrayOf<TrustManager>(PinnedCert.trustManager(item.pinnedCA256)),
+                    SecureRandom(),
+                )
+            }.socketFactory
+            item.insecure -> trustAllContext.socketFactory
+            else -> SSLSocketFactory.getDefault() as SSLSocketFactory
         }
         val tls = factory.createSocket(socketForTls, item.address, item.port, true) as SSLSocket
         applyTlsSettings(tls, item, enabledProtocols)
