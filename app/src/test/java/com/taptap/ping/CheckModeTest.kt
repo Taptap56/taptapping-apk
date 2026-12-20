@@ -58,6 +58,44 @@ class CheckModeTest {
         assertEquals("", realDomainOf(template().copy(address = "", sni = "", host = "")))
     }
 
+    private fun grpcTemplate() = ProfileItem(
+        remarks = "taptapapp-vmess-grpc-tls",
+        configType = ConfigType.VMESS,
+        address = "43.163.110.196",
+        port = 2097,
+        uuid = "11111111-2222-3333-4444-555555555555",
+        network = "grpc",
+        host = "ws.taptapapp.my.id",
+        authority = "ws.taptapapp.my.id",
+        serviceName = "vmess-grpc",
+        mode = "gun",
+        tls = true,
+        sni = "ws.taptapapp.my.id",
+    )
+
+    @Test
+    fun `grpc template accepted in SNI and Onering, authority becomes the item`() {
+        assertNull(modeError(grpcTemplate(), CheckMode.SNI))
+        assertNull(modeError(grpcTemplate(), CheckMode.ONERING))
+        val sni = candidateFor(grpcTemplate(), CheckMode.SNI, "r1---sn-x.googlevideo.com")
+        assertEquals("43.163.110.196", sni.address)
+        assertEquals(2097, sni.port)
+        assertEquals("r1---sn-x.googlevideo.com", sni.sni)
+        assertEquals("r1---sn-x.googlevideo.com", sni.authority)
+        assertEquals("vmess-grpc", sni.serviceName)
+        assertTrue(sni.tls)
+        val one = candidateFor(grpcTemplate(), CheckMode.ONERING, "support.zoom.us")
+        assertEquals("43.163.110.196", one.address)
+        assertEquals("ws.taptapapp.my.id", one.sni)
+        assertEquals("support.zoom.us", one.authority)
+        assertEquals("support.zoom.us", one.oneringBug)
+        assertEquals("vmess-grpc", one.serviceName)
+        val ws = candidateFor(grpcTemplate(), CheckMode.WS, "104.17.3.81")
+        assertEquals("104.17.3.81", ws.address)
+        assertEquals("ws.taptapapp.my.id", ws.authority)
+        assertEquals("vmess-grpc", ws.serviceName)
+    }
+
     @Test
     fun `Onering and SNI require TLS ws and a real domain`() {
         assertNull(modeError(template(), CheckMode.ONERING))
@@ -68,7 +106,7 @@ class CheckModeTest {
             modeError(template().copy(tls = false), CheckMode.ONERING),
         )
         assertEquals(
-            "Mode SNI butuh network ws di akun",
+            "Mode SNI butuh network ws atau grpc di akun",
             modeError(template().copy(network = "tcp"), CheckMode.SNI),
         )
         assertEquals(

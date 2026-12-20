@@ -343,9 +343,9 @@ object Transport {
         var input: InputStream = plain.getInputStream()
         var output: OutputStream = plain.getOutputStream()
         val network = item.network.ifBlank { "tcp" }.lowercase()
-        if (network != "tcp" && network != "ws" && network != "httpupgrade") {
+        if (network != "tcp" && network != "ws" && network != "httpupgrade" && network != "grpc") {
             runCatching { socket.close() }
-            throw IllegalArgumentException("network $network belum didukung (hanya tcp/ws/httpupgrade)")
+            throw IllegalArgumentException("network $network belum didukung (hanya tcp/ws/httpupgrade/grpc)")
         }
         try {
             if (item.tls) {
@@ -375,16 +375,23 @@ object Transport {
                 } else {
                     DialLog.log("TLS", "TLS handshake -> SNI: $sni")
                 }
+                // v1.0.9 (TaptapPing): gRPC needs ALPN h2 — when
+                    // the entry sets no ALPN, offer h2 for grpc only.
+                    val tlsItem = if (network == "grpc" && item.alpn.isBlank()) {
+                        item.copy(alpn = "h2")
+                    } else {
+                        item
+                    }
                 try {
                     // v1.0.5: fragment config is resolved once per
                     // dial (fresh read — see fragmentConfigProvider).
                     val fragConfig = resolveFragmentConfig()
                     if (OneringTls.isOnering(item)) {
-                        val (tlsIn, tlsOut) = OneringTls.wrap(input, output, item, fragmentConfig = fragConfig)
+                        val (tlsIn, tlsOut) = OneringTls.wrap(input, output, tlsItem, fragmentConfig = fragConfig)
                         input = tlsIn
                         output = tlsOut
                     } else {
-                        socket = TlsUtil.wrap(plain, item, tlsProtocols, fragmentConfig = fragConfig)
+                        socket = TlsUtil.wrap(plain, tlsItem, tlsProtocols, fragmentConfig = fragConfig)
                         // Re-arm the watchdog on the TLS socket: closing the
                         // plain socket would not unblock the TLS read.
                         wd?.arm(socket)
@@ -459,6 +466,26 @@ object Transport {
                     // output stays the raw output (no framing).
                 } catch (e: Exception) {
                     throw IOException("HTTPUpgrade gagal: ${e.message}", e)
+                }
+            } else if (network == "grpc") {
+                // v1.0.9 (TaptapPing): HTTP/2 gRPC (gun) over the
+                // TLS stream — authority from the entry (checker
+                // swaps in the bug/SNI), serviceName unchanged.
+                noteStage("gRPC")
+                try {
+                    val authority = item.authority.ifBlank { item.host }
+                    DialLog.log(
+                        "gRPC",
+                        "gRPC handshake -> Authority: $authority, Service: ${item.serviceName}",
+                    )
+                    val grpc = GrpcTransport.connect(
+                        timedIn, output, authority, item.serviceName,
+                        mode = item.mode.ifBlank { "gun" }, tls = item.tls,
+                    )
+                    input = grpc.input
+                    output = grpc.output
+                } catch (e: Exception) {
+                    throw IOException("gRPC gagal: ${e.message}", e)
                 }
             } else {
                 input = timedIn

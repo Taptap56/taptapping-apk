@@ -464,7 +464,7 @@ class MainActivity : AppCompatActivity() {
         val protos = listOf("vmess", "vless", "trojan", "ss")
         spProto.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, protos)
             .apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        val nets = listOf("tcp", "ws", "httpupgrade")
+        val nets = listOf("tcp", "ws", "httpupgrade", "grpc")
         spNetwork.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, nets)
             .apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
 
@@ -477,8 +477,11 @@ class MainActivity : AppCompatActivity() {
             else item.password
         )
         etMethod.setText(item.method)
-        etHost.setText(item.host)
-        etPath.setText(item.path)
+        // v1.0.9: gRPC account — Host field shows authority,
+        // Path field shows serviceName (v2rayNG mapping).
+        val isGrpc = item.network.equals("grpc", ignoreCase = true)
+        etHost.setText(if (isGrpc) item.authority.ifBlank { item.host } else item.host)
+        etPath.setText(if (isGrpc) item.serviceName.ifBlank { item.path } else item.path)
         etSni.setText(item.sni)
         cbTls.isChecked = item.tls
 
@@ -503,6 +506,16 @@ class MainActivity : AppCompatActivity() {
                     network = nets[spNetwork.selectedItemPosition],
                     host = etHost.text.toString().trim(),
                     path = etPath.text.toString().trim().ifBlank { "/vmess" },
+                    authority = if (nets[spNetwork.selectedItemPosition] == "grpc") {
+                        etHost.text.toString().trim()
+                    } else {
+                        item.authority
+                    },
+                    serviceName = if (nets[spNetwork.selectedItemPosition] == "grpc") {
+                        etPath.text.toString().trim()
+                    } else {
+                        item.serviceName
+                    },
                     sni = etSni.text.toString().trim(),
                     tls = cbTls.isChecked,
                 )
